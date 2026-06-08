@@ -1,0 +1,213 @@
+# ============================================================
+# Project Aether — Base Docker Compose Configuration
+#
+# This file defines service topology and inter-service
+# dependencies ONLY. Port bindings, volume mounts for source
+# code, and debug settings live in override files:
+#
+#   override.local.yml      — local development
+#   override.monitoring.yml — Prometheus + Grafana stack
+#
+# Usage:
+#   docker compose -f base.yml -f override.local.yml up
+# ============================================================
+
+name: aether
+
+networks:
+  aether-net:
+    name: aether-local-net
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16
+          gateway: 172.20.0.1
+
+volumes:
+  redis-data:
+    name: aether-redis-data
+  kafka-data:
+    name: aether-kafka-data
+
+services:
+
+  # ── Infrastructure ────────────────────────────────────────
+
+  aether-redis:
+    image: redis:7.0-alpine
+    container_name: aether-redis
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --maxmemory
+      - 512mb
+      - --maxmemory-policy
+      - allkeys-lru
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+    volumes:
+      - redis-data:/data
+    networks:
+      - aether-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    labels:
+      project: aether
+      service: redis
+      managed_by: docker-compose
+
+  aether-kafka:
+    image: bitnami/kafka:3.7.0
+    container_name: aether-kafka
+    restart: unless-stopped
+    environment:
+      KAFKA_CFG_NODE_ID: "1"
+      KAFKA_CFG_PROCESS_ROLES: broker,controller
+      KAFKA_CFG_CONTROLLER_QUORUM_VOTERS: 1@aether-kafka:9093
+      KAFKA_CFG_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_CFG_ADVERTISED_LISTENERS: PLAINTEXT://aether-kafka:9092
+      KAFKA_CFG_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CFG_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CFG_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_CFG_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_CFG_DEFAULT_REPLICATION_FACTOR: "1"
+      KAFKA_CFG_NUM_PARTITIONS: "3"
+      KAFKA_CFG_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
+      KAFKA_CFG_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
+      KAFKA_CFG_TRANSACTION_STATE_LOG_MIN_ISR: "1"
+      KAFKA_CFG_LOG_RETENTION_HOURS: "168"
+      ALLOW_PLAINTEXT_LISTENER: "yes"
+    volumes:
+      - kafka-data:/bitnami/kafka
+    networks:
+      - aether-net
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - "kafka-broker-api-versions.sh --bootstrap-server localhost:9092 || exit 1"
+      interval: 15s
+      timeout: 10s
+      retries: 6
+      start_period: 30s
+    labels:
+      project: aether
+      service: kafka
+      managed_by: docker-compose
+
+  # ── Application Services ──────────────────────────────────
+
+  aether-gateway:
+    image: aether/gateway:latest
+    container_name: aether-gateway
+    restart: unless-stopped
+    environment:
+      SERVICE_NAME: aether-gateway
+      REDIS_URL: redis://aether-redis:6379/0
+      KAFKA_BOOTSTRAP_SERVERS: aether-kafka:9092
+      ORCHESTRATOR_URL: http://aether-orchestrator:8081
+    networks:
+      - aether-net
+    depends_on:
+      aether-redis:
+        condition: service_healthy
+      aether-kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    labels:
+      project: aether
+      service: gateway
+      managed_by: docker-compose
+
+  aether-orchestrator:
+    image: aether/orchestrator:latest
+    container_name: aether-orchestrator
+    restart: unless-stopped
+    environment:
+      SERVICE_NAME: aether-orchestrator
+      REDIS_URL: redis://aether-redis:6379/0
+      KAFKA_BOOTSTRAP_SERVERS: aether-kafka:9092
+      WORKER_URL: http://aether-worker:8082
+      TELEMETRY_URL: http://aether-telemetry:9000
+    networks:
+      - aether-net
+    depends_on:
+      aether-redis:
+        condition: service_healthy
+      aether-kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8081/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    labels:
+      project: aether
+      service: orchestrator
+      managed_by: docker-compose
+
+  aether-worker:
+    image: aether/worker:latest
+    container_name: aether-worker
+    restart: unless-stopped
+    environment:
+      SERVICE_NAME: aether-worker
+      REDIS_URL: redis://aether-redis:6379/0
+      KAFKA_BOOTSTRAP_SERVERS: aether-kafka:9092
+      TELEMETRY_URL: http://aether-telemetry:9000
+    networks:
+      - aether-net
+    depends_on:
+      aether-redis:
+        condition: service_healthy
+      aether-kafka:
+        condition: service_healthy
+      aether-orchestrator:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8082/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    labels:
+      project: aether
+      service: worker
+      managed_by: docker-compose
+
+  aether-telemetry:
+    image: aether/telemetry:latest
+    container_name: aether-telemetry
+    restart: unless-stopped
+    environment:
+      SERVICE_NAME: aether-telemetry
+      REDIS_URL: redis://aether-redis:6379/0
+      KAFKA_BOOTSTRAP_SERVERS: aether-kafka:9092
+    networks:
+      - aether-net
+    depends_on:
+      aether-redis:
+        condition: service_healthy
+      aether-kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    labels:
+      project: aether
+      service: telemetry
+      managed_by: docker-compose

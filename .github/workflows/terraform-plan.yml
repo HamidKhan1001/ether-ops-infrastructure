@@ -1,0 +1,168 @@
+# ============================================================
+# Project Aether — Terraform Plan Workflow
+#
+# Triggered on every PR targeting main.
+# Runs format check, init, validate, and plan.
+# Uploads the plan artifact for use by the apply workflow.
+# Posts a plan summary as a PR comment.
+# ============================================================
+
+name: Terraform Plan
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'terraform/**'
+      - '.github/workflows/terraform-plan.yml'
+
+permissions:
+  contents: read
+  pull-requests: write
+
+env:
+  TF_VERSION: "1.7.5"
+  TF_ENV_DIR: terraform/environments/local
+  TF_LOG: WARN
+
+jobs:
+
+  terraform-plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # ── Terraform Setup ──────────────────────────────────
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: true
+
+      - name: Terraform version
+        run: terraform version
+
+      # ── Format Check ────────────────────────────────────
+      - name: Terraform fmt (check)
+        id: fmt
+        run: terraform fmt -check -recursive -diff terraform/
+        continue-on-error: true
+
+      # ── Init ─────────────────────────────────────────────
+      - name: Terraform init
+        id: init
+        working-directory: ${{ env.TF_ENV_DIR }}
+        run: |
+          terraform init \
+            -input=false \
+            -upgrade \
+            -backend=false
+
+      # ── Validate ─────────────────────────────────────────
+      - name: Terraform validate
+        id: validate
+        working-directory: ${{ env.TF_ENV_DIR }}
+        run: terraform validate -no-color
+
+      # ── Plan ─────────────────────────────────────────────
+      - name: Terraform plan
+        id: plan
+        working-directory: ${{ env.TF_ENV_DIR }}
+        run: |
+          terraform plan \
+            -no-color \
+            -input=false \
+            -out=tfplan \
+            -var-file=terraform.tfvars \
+        continue-on-error: true
+        env:
+          TF_VAR_environment: "local"
+
+      # ── Upload Plan Artifact ─────────────────────────────
+      - name: Upload Terraform plan
+        uses: actions/upload-artifact@v4
+        with:
+          name: tfplan-${{ github.sha }}
+          path: ${{ env.TF_ENV_DIR }}/tfplan
+          retention-days: 5
+          if-no-files-found: warn
+
+      # ── Generate Plan Summary ─────────────────────────────
+      - name: Generate plan output
+        id: plan-output
+        if: always()
+        working-directory: ${{ env.TF_ENV_DIR }}
+        run: |
+          if [ -f tfplan ]; then
+            {
+              echo 'PLAN_OUTPUT<<EOF'
+              terraform show -no-color tfplan 2>&1 | head -200
+              echo 'EOF'
+            } >> "$GITHUB_OUTPUT"
+          else
+            echo 'PLAN_OUTPUT=Plan file not found.' >> "$GITHUB_OUTPUT"
+          fi
+
+      # ── PR Comment ───────────────────────────────────────
+      - name: Post plan comment to PR
+        uses: actions/github-script@v7
+        if: github.event_name == 'pull_request'
+        env:
+          PLAN: ${{ steps.plan-output.outputs.PLAN_OUTPUT }}
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const fmtStatus  = '${{ steps.fmt.outcome }}'    === 'success' ? '✅' : '❌';
+            const initStatus = '${{ steps.init.outcome }}'   === 'success' ? '✅' : '❌';
+            const valStatus  = '${{ steps.validate.outcome }}' === 'success' ? '✅' : '❌';
+            const planStatus = '${{ steps.plan.outcome }}'   === 'success' ? '✅' : '❌';
+
+            const output = `## Terraform Plan — Project Aether 🔧
+
+            | Step       | Status |
+            |------------|--------|
+            | Format     | ${fmtStatus} \`${{ steps.fmt.outcome }}\` |
+            | Init       | ${initStatus} \`${{ steps.init.outcome }}\` |
+            | Validate   | ${valStatus} \`${{ steps.validate.outcome }}\` |
+            | Plan       | ${planStatus} \`${{ steps.plan.outcome }}\` |
+
+            <details><summary>Plan output (first 200 lines)</summary>
+
+            \`\`\`hcl
+            ${process.env.PLAN}
+            \`\`\`
+            </details>
+
+            *Workflow: \`${{ github.workflow }}\` | Run: \`${{ github.run_id }}\` | SHA: \`${{ github.sha }}\`*`;
+
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: output
+            });
+
+      # ── Fail job if plan failed ───────────────────────────
+      - name: Check plan status
+        if: steps.plan.outcome == 'failure'
+        run: |
+          echo "Terraform plan failed. See output above."
+          exit 1
+
+      - name: Check fmt status
+        if: steps.fmt.outcome == 'failure'
+        run: |
+          echo "Terraform format check failed. Run 'make fmt' to fix."
+          exit 1

@@ -1,0 +1,88 @@
+# ============================================================
+# Project Aether — Local Development Override
+#
+# Adds:
+#   - Host port bindings for direct service access
+#   - DEBUG=true and verbose logging
+#   - Source code volume mounts for hot-reload
+#   - Relaxed restart policies during development
+#
+# Usage:
+#   docker compose -f base.yml -f override.local.yml up
+# ============================================================
+
+services:
+
+  aether-redis:
+    ports:
+      - "6379:6379"
+    environment:
+      REDIS_LOGLEVEL: verbose
+
+  aether-kafka:
+    ports:
+      - "9092:9092"
+      - "9093:9093"
+    environment:
+      KAFKA_CFG_LOG4J_LOGGERS: "kafka=DEBUG,kafka.controller=DEBUG"
+
+  aether-gateway:
+    ports:
+      - "8080:8080"
+    environment:
+      DEBUG: "true"
+      LOG_LEVEL: debug
+      NODE_ENV: development
+      # Hot-reload support (framework-specific)
+      WATCH: "true"
+    volumes:
+      - ../services/gateway/src:/app/src:ro
+      - ../services/gateway/package.json:/app/package.json:ro
+    restart: "no"
+
+  aether-orchestrator:
+    ports:
+      - "8081:8081"
+    environment:
+      DEBUG: "true"
+      LOG_LEVEL: debug
+      NODE_ENV: development
+      WATCH: "true"
+    volumes:
+      - ../services/orchestrator/src:/app/src:ro
+      - ../services/orchestrator/package.json:/app/package.json:ro
+    restart: "no"
+
+  aether-worker:
+    ports:
+      - "8082:8082"
+    environment:
+      DEBUG: "true"
+      LOG_LEVEL: debug
+      NODE_ENV: development
+      WATCH: "true"
+      # Enable verbose task tracing in dev
+      TRACE_TASKS: "true"
+    volumes:
+      - ../services/worker/src:/app/src:ro
+      - ../services/worker/package.json:/app/package.json:ro
+    restart: "no"
+
+  aether-telemetry:
+    ports:
+      - "9000:9000"
+    environment:
+      DEBUG: "true"
+      LOG_LEVEL: debug
+      NODE_ENV: development
+      WATCH: "true"
+      # Expose raw metrics endpoint in dev
+      METRICS_ENABLED: "true"
+      METRICS_PORT: "9001"
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - ../services/telemetry/src:/app/src:ro
+      - ../services/telemetry/package.json:/app/package.json:ro
+    restart: "no"

@@ -1,0 +1,123 @@
+# ============================================================
+# Project Aether — .gitignore
+# ============================================================
+
+# ── Terraform ─────────────────────────────────────────────────
+# Provider plugins and working directories
+.terraform/
+**/.terraform/
+
+# State files — NEVER commit these (contain sensitive data)
+*.tfstate
+*.tfstate.backup
+*.tfstate.d/
+
+# Provider lock file (commit this if you want reproducible provider versions)
+# .terraform.lock.hcl
+
+# Plan files (binary; not human-readable; ephemeral)
+tfplan
+*.tfplan
+*.plan
+
+# Variable files with real values (use .example versions instead)
+*.tfvars
+!*.tfvars.example
+
+# Crash logs from Terraform
+crash.log
+crash.*.log
+
+# Override files — local developer overrides (should not be shared)
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# ── Environment files ─────────────────────────────────────────
+# Generated .env — contains secrets
+.env
+**/.env
+.env.*
+!.env.example
+!.env.*.example
+
+# ── Docker ────────────────────────────────────────────────────
+# Docker secrets
+docker-secrets/
+
+# ── OS / Editor artifacts ─────────────────────────────────────
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
+
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# Linux
+*~
+
+# JetBrains IDEs
+.idea/
+*.iml
+*.iws
+*.ipr
+
+# VS Code
+.vscode/
+!.vscode/extensions.json
+!.vscode/settings.json.example
+
+# Vim
+*.swp
+*.swo
+[._]*.s[a-v][a-z]
+[._]*.sw[a-p]
+
+# ── Secrets and credentials ───────────────────────────────────
+*.pem
+*.key
+*.p12
+*.pfx
+*.cer
+*.crt
+credentials.json
+service-account.json
+*-credentials.json
+*-service-account.json
+
+# ── Build artifacts ───────────────────────────────────────────
+dist/
+build/
+*.o
+*.a
+*.so
+
+# ── Node (if any tooling scripts use it) ─────────────────────
+node_modules/
+npm-debug.log*
+yarn-error.log*
+
+# ── Python (if any tooling scripts use it) ───────────────────
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+
+# ── Logs ─────────────────────────────────────────────────────
+*.log
+logs/
+!logs/.gitkeep
+
+# ── Backup files ─────────────────────────────────────────────
+*.backup
+*.bak
+*.orig

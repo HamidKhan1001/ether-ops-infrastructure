@@ -1,0 +1,32 @@
+# ============================================================
+# Project Aether — Production Environment Variable Values
+#
+# Copy this file to terraform.tfvars and fill in all values
+# marked FILL_IN before running terraform apply.
+#
+# WARNING: terraform.tfvars is gitignored. Never commit real
+#          secrets or production hostnames to source control.
+# ============================================================
+
+environment  = "production"
+project_name = "aether"
+
+# Docker host pointing at your production runtime.
+# Examples:
+#   unix:///var/run/docker.sock          (local socket)
+#   ssh://deploy@10.0.0.5               (remote via SSH)
+#   tcp://10.0.0.5:2376                  (remote via TCP+TLS)
+docker_host = "FILL_IN"  # e.g. "ssh://deploy@prod-host.example.com"
+
+# (Optional) Path to TLS certs if using TCP with TLS
+# docker_cert_path = "FILL_IN"  # e.g. "/etc/docker/certs"
+
+# Redis — increase memory for production workloads
+redis_port       = 6379
+redis_max_memory = "2gb"  # Tune based on available RAM
+
+# Kafka
+kafka_port = 9092
+
+# Enable full observability stack in production
+enable_monitoring = true

@@ -1,0 +1,98 @@
+# ============================================================
+# Project Aether — Monitoring Stack Override
+#
+# Adds Prometheus and Grafana to the composition.
+# Prometheus scrapes all Aether services via /metrics.
+# Grafana comes pre-loaded with Prometheus as a datasource.
+#
+# Usage:
+#   docker compose -f base.yml -f override.local.yml \
+#     -f override.monitoring.yml up
+# ============================================================
+
+volumes:
+  prometheus-data:
+    name: aether-prometheus-data
+  grafana-data:
+    name: aether-grafana-data
+
+services:
+
+  prometheus:
+    image: prom/prometheus:v2.51.0
+    container_name: aether-prometheus
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+      - --storage.tsdb.retention.size=5GB
+      - --web.console.libraries=/etc/prometheus/console_libraries
+      - --web.console.templates=/etc/prometheus/consoles
+      - --web.enable-lifecycle
+      - --web.enable-admin-api
+    ports:
+      - "9090:9090"
+    volumes:
+      - ../monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ../monitoring/rules:/etc/prometheus/rules:ro
+      - prometheus-data:/prometheus
+    networks:
+      - aether-net
+    depends_on:
+      aether-gateway:
+        condition: service_healthy
+      aether-orchestrator:
+        condition: service_healthy
+      aether-worker:
+        condition: service_healthy
+      aether-telemetry:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:9090/-/healthy"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+    labels:
+      project: aether
+      service: prometheus
+      managed_by: docker-compose
+
+  grafana:
+    image: grafana/grafana:10.3.0
+    container_name: aether-grafana
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: aether-dev-secret
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_SERVER_ROOT_URL: http://localhost:3000
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      # Auto-provision Prometheus datasource
+      GF_DATASOURCES_DEFAULT_NAME: Prometheus
+      GF_DATASOURCES_DEFAULT_TYPE: prometheus
+      GF_DATASOURCES_DEFAULT_URL: http://prometheus:9090
+      GF_DATASOURCES_DEFAULT_IS_DEFAULT: "true"
+    ports:
+      - "3000:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ../monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    networks:
+      - aether-net
+    depends_on:
+      prometheus:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3000/api/health"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    labels:
+      project: aether
+      service: grafana
+      managed_by: docker-compose
