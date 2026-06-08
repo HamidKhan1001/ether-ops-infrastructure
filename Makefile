@@ -164,13 +164,13 @@ clean: ## Remove .terraform dirs, plan files, crash logs, and generated .env
 	rm -f .env
 	@printf "$(GREEN)Clean complete$(RESET)\n"
 
-.PHONY: ci-check
-ci-check: ## Run the same checks as CI (fmt + validate + plan)
-	@printf "$(BOLD)$(CYAN)Running CI checks locally...$(RESET)\n"
+.PHONY: check
+check: ## Run local checks (fmt + validate + plan)
+	@printf "$(BOLD)$(CYAN)Running local checks...$(RESET)\n"
 	@$(MAKE) --no-print-directory fmt
 	@$(MAKE) --no-print-directory validate
 	@$(MAKE) --no-print-directory plan
-	@printf "$(GREEN)$(BOLD)All CI checks passed$(RESET)\n"
+	@printf "$(GREEN)$(BOLD)All checks passed$(RESET)\n"
 
 # ── Utility ───────────────────────────────────────────────────
 .PHONY: env-show

@@ -191,45 +191,6 @@ Copy `terraform/environments/production/terraform.tfvars.example` to
 
 ---
 
-## GitHub Actions Workflows
-
-```
-Pull Request to main                Push to main (after merge)
-         │                                    │
-         ▼                                    ▼
-┌─────────────────┐              ┌──────────────────────────┐
-│ terraform-plan  │              │    terraform-apply       │
-│                 │              │                          │
-│ 1. fmt -check   │              │ ┌────────────────────┐   │
-│ 2. init         │              │ │  terraform-replan  │   │
-│ 3. validate     │              │ │  1. fmt -check     │   │
-│ 4. plan -out    │              │ │  2. init           │   │
-│ 5. Upload       │              │ │  3. validate       │   │
-│    artifact     │              │ │  4. plan -out      │   │
-│ 6. PR comment   │              │ │  5. Upload artifact│   │
-│    with summary │              │ └────────────────────┘   │
-└─────────────────┘              │          │               │
-                                 │          ▼               │
-                                 │ ┌────────────────────┐   │
-                                 │ │  terraform-apply   │   │
-                                 │ │  [requires         │   │
-                                 │ │  "production"      │   │
-                                 │ │  env approval]     │   │
-                                 │ │                    │   │
-                                 │ │  1. Download plan  │   │
-                                 │ │  2. terraform apply│   │
-                                 │ │  3. Post summary   │   │
-                                 │ └────────────────────┘   │
-                                 └──────────────────────────┘
-```
-
-### Configuring Production Approvals
-
-1. Go to **Repository → Settings → Environments**
-2. Create an environment named exactly `production`
-3. Add **Required reviewers** (team leads / ops team)
-4. The apply job will pause and wait for approval before executing
-
 ---
 
 ## Module Reference
@@ -349,9 +310,8 @@ make health
 
 1. Fork the repository and create a feature branch
 2. Make changes to Terraform or scripts
-3. Run `make ci-check` locally before pushing
-4. Open a PR targeting `main` — the plan workflow runs automatically
-5. After review and approval, merge — the apply workflow requires production approval
+3. Run `make check` locally before pushing
+4. Open a PR and get a peer review before merging
 
 ---
 
